@@ -19,6 +19,8 @@ from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 
+from mcp_server.views import mcp_endpoint
+
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/auth/', include('users.urls')),
@@ -28,6 +30,10 @@ urlpatterns = [
     path('api/diagnosis/', include('diagnosis.urls')),
     path('api/lab-tests/', include('lab_tests.urls')),
     path('api/ai-settings/', include('ai_settings.urls')),
+    path('api/mcp/', include('mcp_server.urls')),
+    # MCP endpoint for AI agents (Streamable HTTP); both spellings, since a POST cannot follow a slash redirect.
+    path('mcp', mcp_endpoint, name='mcp'),
+    path('mcp/', mcp_endpoint),
 ]
 
 # Serve media files during development

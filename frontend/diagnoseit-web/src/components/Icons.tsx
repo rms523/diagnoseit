@@ -141,6 +141,13 @@ export const IconCatalog: React.FC<IconProps> = ({ size = 20, className }) => (
   </svg>
 );
 
+export const IconAgent: React.FC<IconProps> = ({ size = 20, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden>
+    <circle cx="8" cy="12" r="4" {...stroke} />
+    <path d="M12 12h9M18 12v3M21 12v2" {...stroke} />
+  </svg>
+);
+
 export const NAV_ICONS: Record<string, React.FC<IconProps>> = {
   dashboard: IconDashboard,
   reports: IconReports,
@@ -152,6 +159,7 @@ export const NAV_ICONS: Record<string, React.FC<IconProps>> = {
   catalog: IconCatalog,
   profile: IconProfile,
   settings: IconSettings,
+  agents: IconAgent,
 };
 
 export const IconSearch: React.FC<IconProps> = ({ size = 20, className }) => (

@@ -16,6 +16,7 @@ DiagnoseIt keeps your medical documents in one place you control. Upload a lab r
 - **Prescriptions**: clinic PDFs or photos read into editable medicine lists, with AI review of the result
 - **Symptoms**: log symptoms with updates and end dates
 - **AI (optional)**: report OCR, report review with undoable suggestions, per-document chat, and differential diagnosis or health-timeline analysis; works with Ollama or any OpenAI-compatible API
+- **Agent access (MCP)**: built-in Streamable HTTP MCP server at `/mcp` with per-user read-only or read-write tokens so external AI agents (Claude, Cursor, etc.) can inspect every health metric, trend, report, prescription, and symptom
 - **Privacy**: records are private to each account; names, phone numbers and emails are redacted before text reaches a model
 - **Web and mobile**: React web app and an Expo mobile app
 

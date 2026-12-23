@@ -14,6 +14,7 @@ const NAV_ITEMS: Array<{ to: string; iconKey: string; label: string }> = [
   { to: '/unit-converter', iconKey: 'converter', label: 'Unit Converter' },
   { to: '/profile', iconKey: 'profile', label: 'Profile' },
   { to: '/settings/ai', iconKey: 'settings', label: 'AI Settings' },
+  { to: '/settings/agents', iconKey: 'agents', label: 'Agent Access' },
 ];
 
 const Layout: React.FC = () => {

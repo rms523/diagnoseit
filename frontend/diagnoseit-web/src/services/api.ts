@@ -287,6 +287,24 @@ export type StoredReportReview =
 
 export type AIRole = 'diagnosis' | 'ocr' | 'report_review';
 
+/** An MCP access token for an AI agent (mcp_server); the key itself is returned only when it is created. */
+export interface AgentToken {
+  id: number;
+  name: string;
+  prefix: string;
+  can_write: boolean;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+  is_expired: boolean;
+}
+
+export interface AgentAccessInfo {
+  endpoint_path: string;
+  protocol_versions: string[];
+  tools: Array<{ name: string; title: string; description: string; write: boolean; destructive: boolean }>;
+}
+
 export interface AIServiceSettings {
   role: AIRole;
   label: string;
@@ -1310,6 +1328,25 @@ class ApiService {
       method: 'POST',
       body: JSON.stringify(data),
     });
+  }
+
+  async getAgentAccessInfo(): Promise<AgentAccessInfo> {
+    return this.request<AgentAccessInfo>('/mcp/');
+  }
+
+  async getAgentTokens(): Promise<AgentToken[]> {
+    return this.request<AgentToken[]>('/mcp/tokens/');
+  }
+
+  async createAgentToken(data: { name: string; can_write: boolean; expires_in_days: number | null }): Promise<AgentToken & { key: string }> {
+    return this.request<AgentToken & { key: string }>('/mcp/tokens/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async revokeAgentToken(id: number): Promise<void> {
+    await this.request<void>(`/mcp/tokens/${id}/`, { method: 'DELETE' });
   }
 }
 

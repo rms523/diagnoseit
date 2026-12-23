@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     'diagnosis',
     'lab_tests',
     'ai_settings',
+    'mcp_server',
 ]
 
 MIDDLEWARE = [
@@ -230,6 +231,12 @@ RATELIMIT_IP_META_KEY = 'diagnoseit_backend.client_ip.client_ip'
 # DRF's built-in tokens otherwise never expire. Set to 0 only for an explicitly
 # accepted development exception.
 API_TOKEN_TTL_DAYS = int(os.getenv('API_TOKEN_TTL_DAYS', '30'))
+
+# MCP server (/mcp) for AI agents, authenticated by per-user tokens made on the Agent access page.
+# Browser-based MCP clients send an Origin header, which must name a host in ALLOWED_HOSTS or be listed here
+# (comma-separated full origins, e.g. http://localhost:6274 for the MCP Inspector). Agents send none.
+MCP_ALLOWED_ORIGINS = [o.strip().rstrip('/') for o in os.getenv('MCP_ALLOWED_ORIGINS', '').split(',') if o.strip()]
+MCP_RATE_LIMIT = os.getenv('MCP_RATE_LIMIT', '300/m')
 
 # REST Framework settings
 REST_FRAMEWORK = {

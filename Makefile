@@ -40,7 +40,7 @@ shell:
 # Installed apps + utils (utils is not in INSTALLED_APPS; include explicitly)
 test:
 	$(COMPOSE) exec backend uv run python manage.py test \
-		users medical_reports prescriptions symptoms diagnosis lab_tests ai_settings utils
+		users medical_reports prescriptions symptoms diagnosis lab_tests ai_settings mcp_server utils
 
 migrate:
 	$(COMPOSE) exec backend uv run python manage.py migrate

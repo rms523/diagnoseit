@@ -15,6 +15,7 @@ import LabCatalog from './components/LabCatalog';
 import UnitConverter from './components/UnitConverter';
 import Profile from './components/Profile';
 import AISettings from './components/AISettings';
+import AgentAccess from './components/AgentAccess';
 
 function AppRoutes() {
   const { user, loading } = useAuth();
@@ -52,6 +53,7 @@ function AppRoutes() {
         <Route path="/unit-converter" element={<UnitConverter />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/settings/ai" element={<AISettings />} />
+        <Route path="/settings/agents" element={<AgentAccess />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
