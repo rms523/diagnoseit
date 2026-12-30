@@ -291,9 +291,9 @@ class MedicalReportAPITests(TestCase):
         self.assertIn("Could not queue", report.parse_error)
 
     @patch("medical_reports.tasks.parse_report_task.delay")
-    def test_create_image_report_is_rejected(self, mock_delay):
+    def test_create_image_report_with_notes_and_narrative_type(self, mock_delay):
         image = SimpleUploadedFile(
-            "scan.png",
+            "eye_rx.png",
             b"\x89PNG\r\n\x1a\n",
             content_type="image/png",
         )
@@ -301,15 +301,73 @@ class MedicalReportAPITests(TestCase):
             response = self.client.post(
                 "/api/medical-reports/reports/",
                 {
-                    "title": "Image Report",
-                    "report_type": "OTHER",
+                    "title": "Eye Exam 2026",
+                    "report_type": "EYE",
                     "report_date": "2026-02-01",
+                    "notes": "OD -1.25 / -0.50 x 90, OS -1.00",
                     "file": image,
+                },
+                format="multipart",
+            )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["report_type"], "EYE")
+        self.assertEqual(response.data["notes"], "OD -1.25 / -0.50 x 90, OS -1.00")
+        mock_delay.assert_called_once()
+
+    @patch("medical_reports.tasks.parse_report_task.delay")
+    def test_spoofed_image_report_is_rejected(self, mock_delay):
+        spoofed = SimpleUploadedFile(
+            "fake.png",
+            b"not actually a png",
+            content_type="image/png",
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                "/api/medical-reports/reports/",
+                {
+                    "title": "Spoofed Image",
+                    "report_type": "ULTRASOUND",
+                    "report_date": "2026-02-01",
+                    "file": spoofed,
                 },
                 format="multipart",
             )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         mock_delay.assert_not_called()
+
+    def test_update_report_notes_and_narrative_timeline_and_chat(self):
+        from diagnosis.timeline import build_timeline
+        from medical_reports.ai_chat import report_context
+
+        report = MedicalReport.objects.create(
+            user=self.user,
+            title="Abdominal Sonography",
+            report_type="ULTRASOUND",
+            lab_name="City Imaging",
+            report_date=date(2026, 3, 1),
+            file=_fake_pdf("usg.pdf"),
+            status="COMPLETED",
+            parsed_data={"text": "Liver shows mild diffuse fatty infiltration. No gallstones."},
+        )
+
+        # Before notes are added, timeline still includes the extracted text for a narrative report.
+        tl_before = build_timeline(self.user, "all", today=date(2026, 4, 1))
+        self.assertIn("Ultrasound / Sonography from City Imaging", tl_before.text)
+        self.assertIn("mild diffuse fatty infiltration", tl_before.text)
+
+        # Updating notes via PATCH works and is picked up by timeline and AI chat context.
+        patch_resp = self.client.patch(
+            f"/api/medical-reports/reports/{report.id}/",
+            {"notes": "Impression: Grade 1 fatty liver, otherwise normal."},
+            format="json",
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        report.refresh_from_db()
+        self.assertEqual(report.notes, "Impression: Grade 1 fatty liver, otherwise normal.")
+
+        tl_after = build_timeline(self.user, "all", today=date(2026, 4, 1))
+        self.assertIn("Findings / notes: Impression: Grade 1 fatty liver, otherwise normal.", tl_after.text)
+        self.assertIn("Findings / notes: Impression: Grade 1 fatty liver, otherwise normal.", report_context(report))
 
     def test_report_status_endpoint_scoped_to_owner(self):
         report = MedicalReport.objects.create(

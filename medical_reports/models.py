@@ -7,15 +7,22 @@ from django.dispatch import receiver
 User = get_user_model()
 
 
+# Reports arrive as lab PDFs or as photographs of paper printouts (sonography, eye tests, clinical notes).
+REPORT_UPLOAD_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'heic', 'heif']
+
+
 class MedicalReport(models.Model):
-    """Model for storing medical lab reports and test results"""
+    """Model for storing medical reports, imaging/narrative findings, and lab test results"""
     REPORT_TYPES = [
         ('LAB', 'Laboratory Report'),
         ('BLOOD', 'Blood Test'),
         ('URINE', 'Urine Test'),
+        ('ULTRASOUND', 'Ultrasound / Sonography'),
         ('XRAY', 'X-Ray'),
         ('MRI', 'MRI Scan'),
         ('CT', 'CT Scan'),
+        ('EYE', 'Eye Exam / Vision'),
+        ('CONSULT', 'Consultation / Clinical Note'),
         ('OTHER', 'Other'),
     ]
 
@@ -28,12 +35,13 @@ class MedicalReport(models.Model):
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='medical_reports')
     title = models.CharField(max_length=200)
-    report_type = models.CharField(max_length=10, choices=REPORT_TYPES, default='LAB')
+    report_type = models.CharField(max_length=20, choices=REPORT_TYPES, default='LAB')
     lab_name = models.CharField(max_length=200, blank=True)
     report_date = models.DateField()
+    notes = models.TextField(blank=True)
     file = models.FileField(
         upload_to='medical_reports/',
-        validators=[FileExtensionValidator(allowed_extensions=['pdf'])]
+        validators=[FileExtensionValidator(allowed_extensions=REPORT_UPLOAD_EXTENSIONS)]
     )
     # SHA-256 of the file, so uploading it again can be noticed (medical_reports/duplicates.py).
     file_sha256 = models.CharField(max_length=64, blank=True, default='', db_index=True, editable=False)

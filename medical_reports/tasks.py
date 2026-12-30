@@ -6,14 +6,15 @@ from django.conf import settings
 from django.core.files.storage import default_storage
 from django.db import transaction
 
-from ai_settings.services import ROLE_REPORT_REVIEW, get_ai_config
+from ai_settings.services import ROLE_OCR, ROLE_REPORT_REVIEW, get_ai_config
 from medical_reports.ai_review import (
     auto_review_enabled, failed_review, finish_queued_review, mark_review_started, pending_review, review_memory,
     review_options,
 )
 from medical_reports.models import MedicalReport, TestResult
 from lab_tests.services import build_test_type_matcher, tidy_test_name
-from utils.vlm_pdf_parser import parse_medical_pdf_hybrid
+from utils.prescription_parser import OCR_REPLY_TOKENS, _png_bytes, is_image
+from utils.vlm_pdf_parser import parse_medical_pdf_hybrid, transcribe_page
 
 logger = logging.getLogger(__name__)
 
@@ -124,15 +125,27 @@ def parse_report_task(self, report_id: int, review: bool | None = None):
     report.save(update_fields=["status", "parse_error"])
 
     try:
-        with default_storage.open(report.file.name, "rb") as f:
-            result = parse_medical_pdf_hybrid(f)
+        image_upload = is_image(report.file.name)
+        if image_upload:
+            ocr_config = get_ai_config(ROLE_OCR)
+            if ocr_config.is_configured:
+                with default_storage.open(report.file.name, "rb") as f:
+                    image_bytes = f.read()
+                text = transcribe_page(_png_bytes(image_bytes), max_tokens=OCR_REPLY_TOKENS)
+                result = {"text": (text or "").strip(), "test_results": [], "parser": "image_ocr"}
+            else:
+                result = {"text": "", "test_results": [], "parser": "image_only"}
+        else:
+            with default_storage.open(report.file.name, "rb") as f:
+                result = parse_medical_pdf_hybrid(f)
 
         if result.get("error"):
             raise ValueError(result["error"])
 
         test_results = result.get("test_results", [])
         pairs = _build_test_results(report, test_results)
-        auto_review = auto_review_enabled() if review is None else review
+        # AI report review operates on PDF pages; skip auto-review for image-only uploads.
+        auto_review = False if image_upload else (auto_review_enabled() if review is None else review)
 
         with transaction.atomic():
             # Replace prior rows so retries/redelivery do not duplicate results

@@ -22,6 +22,7 @@ def validate_medical_upload(uploaded_file, *, prescription: bool = False) -> Non
     This is deliberately a signature check, not a claim that the document itself is safe or valid;
     parsers still run outside the request in a worker.
     """
+    del prescription  # Both medical reports and prescriptions accept PDFs and supported image formats.
     if uploaded_file.size > DEFAULT_MAX_UPLOAD_BYTES:
         raise ValueError('The file is larger than the 100 MB upload limit.')
 
@@ -31,8 +32,6 @@ def validate_medical_upload(uploaded_file, *, prescription: bool = False) -> Non
         if b'%PDF-' not in head:
             raise ValueError('The uploaded file is not a valid PDF.')
         return
-    if not prescription:
-        raise ValueError('Only PDF files are supported.')
 
     signatures = {
         '.jpg': head.startswith(b'\xff\xd8\xff'),
@@ -45,5 +44,7 @@ def validate_medical_upload(uploaded_file, *, prescription: bool = False) -> Non
         '.heic': head[4:8] == b'ftyp' and head[8:12] in (b'heic', b'heix', b'hevc', b'hevx', b'mif1'),
         '.heif': head[4:8] == b'ftyp' and head[8:12] in (b'heif', b'heim', b'mif1', b'msf1', b'heic'),
     }
-    if not signatures.get(suffix, False):
+    if suffix not in signatures:
+        raise ValueError('Only PDF and image files (JPG, PNG, WebP, BMP, TIFF, HEIC/HEIF) are supported.')
+    if not signatures[suffix]:
         raise ValueError('The uploaded file content does not match its extension.')

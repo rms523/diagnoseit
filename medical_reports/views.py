@@ -1,6 +1,8 @@
 import logging
+import mimetypes
 import re
 from datetime import datetime
+from pathlib import Path
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -46,11 +48,13 @@ def download_report_file(request, report_id):
     )
     if not is_owner and not has_valid_token:
         return Response(status=status.HTTP_404_NOT_FOUND)
+    name = report.file.name.rsplit('/', 1)[-1]
+    content_type = mimetypes.guess_type(name)[0] or 'application/octet-stream'
     return FileResponse(
         report.file.open('rb'),
-        content_type='application/pdf',
+        content_type=content_type,
         as_attachment=False,
-        filename=report.file.name.rsplit('/', 1)[-1],
+        filename=name,
     )
 
 
@@ -111,13 +115,12 @@ class MedicalReportListCreateView(generics.ListCreateAPIView):
         return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
-        """Save report and queue async parsing for PDFs."""
+        """Save report and queue async parsing for PDFs and images."""
         report = serializer.save(file_sha256=getattr(self, 'file_sha256', ''))
 
-        if report.file and report.file.name.lower().endswith('.pdf'):
+        if report.file and report.file.name:
             _queue_pdf_parse(report, review=_review_choice(self.request))
         else:
-            # Non-PDF uploads have nothing to parse asynchronously
             report.status = 'COMPLETED'
             report.save(update_fields=['status'])
 
@@ -787,9 +790,6 @@ def bulk_upload_reports(request):
 
     for uploaded_file in files:
         filename = uploaded_file.name
-        if not filename.lower().endswith('.pdf'):
-            errors.append({'file': filename, 'error': 'Only PDF files are supported'})
-            continue
         try:
             validate_medical_upload(uploaded_file)
         except ValueError as exc:
@@ -802,7 +802,7 @@ def bulk_upload_reports(request):
             duplicates += 1
             continue
         lab_name = ''
-        name_match = FILENAME_RE.match(filename[:-len('.pdf')])
+        name_match = FILENAME_RE.match(Path(filename).stem)
         if name_match:
             date_str, separator, rest = name_match.groups()
             try:

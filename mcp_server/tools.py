@@ -184,6 +184,7 @@ def _report(report: MedicalReport, result_count: int | None = None, abnormal_cou
         'report_type': report.report_type,
         'lab_name': report.lab_name,
         'report_date': report.report_date,
+        'notes': report.notes,
         'status': report.status,
         'parse_error': report.parse_error,
         'created_at': report.created_at,

@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.core.validators import FileExtensionValidator
 from .ai_review import review_summary, visible_review
-from .models import MedicalReport, TestResult
+from .models import MedicalReport, REPORT_UPLOAD_EXTENSIONS, TestResult
 from lab_tests.services import build_test_type_matcher, resolve_test_type
 from utils.private_files import private_file_url
 from utils.upload_validation import validate_medical_upload
@@ -10,7 +10,7 @@ from utils.upload_validation import validate_medical_upload
 class PrivateReportFileField(serializers.FileField):
     """Accept uploads normally, but expose only a short-lived download URL."""
 
-    default_validators = [FileExtensionValidator(allowed_extensions=['pdf'])]
+    default_validators = [FileExtensionValidator(allowed_extensions=REPORT_UPLOAD_EXTENSIONS)]
 
     def to_representation(self, value):
         if not value or not value.name:
@@ -68,7 +68,7 @@ class MedicalReportSerializer(serializers.ModelSerializer):
     class Meta:
         model = MedicalReport
         fields = [
-            'id', 'title', 'report_type', 'lab_name', 'report_date',
+            'id', 'title', 'report_type', 'lab_name', 'report_date', 'notes',
             'file', 'parsed_data', 'is_parsed', 'status', 'parse_error', 'ai_review',
             'test_results', 'neighbors', 'created_at', 'updated_at'
         ]
@@ -116,7 +116,7 @@ class MedicalReportListSerializer(serializers.ModelSerializer):
     class Meta:
         model = MedicalReport
         fields = [
-            'id', 'title', 'report_type', 'lab_name', 'report_date',
+            'id', 'title', 'report_type', 'lab_name', 'report_date', 'notes',
             'is_parsed', 'status', 'ai_review_summary', 'test_results', 'created_at'
         ]
 

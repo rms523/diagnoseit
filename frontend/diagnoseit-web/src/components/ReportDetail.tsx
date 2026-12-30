@@ -31,9 +31,12 @@ const REPORT_TYPES: Record<string, string> = {
   LAB: 'Laboratory Report',
   BLOOD: 'Blood Test',
   URINE: 'Urine Test',
+  ULTRASOUND: 'Ultrasound / Sonography',
   XRAY: 'X-Ray',
   MRI: 'MRI Scan',
   CT: 'CT Scan',
+  EYE: 'Eye Exam / Vision',
+  CONSULT: 'Consultation / Clinical Note',
   OTHER: 'Other',
 };
 
@@ -98,8 +101,14 @@ const ReportDetailPage: React.FC = () => {
   const [showPdf, setShowPdf] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [fileMimeType, setFileMimeType] = useState<string>('application/pdf');
   const [pdfError, setPdfError] = useState('');
   const openedTrendResultRef = useRef('');
+
+  const [editingNotes, setEditingNotes] = useState(false);
+  const [notesDraft, setNotesDraft] = useState('');
+  const [savingNotes, setSavingNotes] = useState(false);
+  const [showExtractedText, setShowExtractedText] = useState(false);
 
   const [printMenuOpen, setPrintMenuOpen] = useState(false);
   const [printingPdf, setPrintingPdf] = useState(false);
@@ -134,6 +143,11 @@ const ReportDetailPage: React.FC = () => {
       const data = await apiService.getMedicalReport(reportId);
       setReport(data);
       setTestResults(data.test_results ?? []);
+      setNotesDraft(data.notes ?? '');
+      // Narrative reports (sonography, MRI, eye exam) often have text and no lab rows; show the text right away.
+      if ((data.test_results?.length ?? 0) === 0) {
+        setShowExtractedText(true);
+      }
       showStoredReview(data.ai_review);
       return data;
     } catch {
@@ -394,14 +408,33 @@ const ReportDetailPage: React.FC = () => {
     setShowPdf(false);
   };
 
-  const ensurePdfUrl = useCallback(async (): Promise<string> => {
-    if (pdfUrl) return pdfUrl;
+  const saveNotes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!report) return;
+    setSavingNotes(true);
+    try {
+      const updated = await apiService.updateMedicalReport(report.id, { notes: notesDraft.trim() });
+      setReport(prev => (prev ? { ...prev, notes: updated.notes } : prev));
+      setNotesDraft(updated.notes ?? '');
+      setEditingNotes(false);
+      toast('Findings & notes saved', 'success');
+    } catch (err) {
+      toast(apiErrorMessage(err, 'Could not save notes'), 'error');
+    } finally {
+      setSavingNotes(false);
+    }
+  };
+
+  const ensurePdfUrl = useCallback(async (): Promise<{ url: string; mimeType: string }> => {
+    if (pdfUrl) return { url: pdfUrl, mimeType: fileMimeType };
     if (!report) throw new Error('Report not loaded');
     const blob = await apiService.getMedicalReportFile(report.id);
-    const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+    const mimeType = blob.type || 'application/pdf';
+    const url = URL.createObjectURL(blob);
     setPdfUrl(url);
-    return url;
-  }, [pdfUrl, report]);
+    setFileMimeType(mimeType);
+    return { url, mimeType };
+  }, [pdfUrl, fileMimeType, report]);
 
   const togglePdf = useCallback(async () => {
     if (showPdf) {
@@ -415,7 +448,7 @@ const ReportDetailPage: React.FC = () => {
     try {
       await ensurePdfUrl();
     } catch {
-      setPdfError('Could not load the original PDF.');
+      setPdfError('Could not load the original file.');
     }
   }, [showPdf, pdfUrl, report, ensurePdfUrl]);
 
@@ -430,11 +463,11 @@ const ReportDetailPage: React.FC = () => {
     setPrintMenuOpen(false);
     setPrintingPdf(true);
     try {
-      const url = await ensurePdfUrl();
+      const { url, mimeType } = await ensurePdfUrl();
       let frame = printFrameRef.current;
       if (!frame) {
         frame = document.createElement('iframe');
-        frame.title = 'Original report PDF';
+        frame.title = 'Original report';
         // Off-screen rather than display: none, so Firefox and Safari still load the PDF viewer.
         frame.style.position = 'fixed';
         frame.style.right = '0';
@@ -457,14 +490,47 @@ const ReportDetailPage: React.FC = () => {
         } catch {
           const opened = window.open(url, '_blank', 'noopener');
           if (opened) {
-            toast('Opened the original PDF in a new tab to print', 'info');
+            toast('Opened the original file in a new tab to print', 'info');
           } else {
             toast('Could not open the print dialog — use Download file instead', 'error');
           }
         }
       };
 
-      if (frame.getAttribute('src') === url) {
+      if (mimeType.startsWith('image/')) {
+        await new Promise<void>(resolve => {
+          const doc = frame!.contentDocument;
+          if (!doc) {
+            window.open(url, '_blank', 'noopener');
+            resolve();
+            return;
+          }
+          doc.open();
+          doc.write(
+            '<!doctype html><html><head><style>' +
+              '@page{margin:8mm;}body{margin:0;display:flex;justify-content:center;align-items:flex-start;}' +
+              'img{max-width:100%;max-height:100vh;object-fit:contain;display:block;}' +
+            '</style></head><body><img id="p" /></body></html>'
+          );
+          doc.close();
+          const img = doc.getElementById('p') as HTMLImageElement | null;
+          if (!img) {
+            resolve();
+            return;
+          }
+          img.onload = () => {
+            window.setTimeout(() => {
+              triggerFramePrint();
+              resolve();
+            }, 50);
+          };
+          img.onerror = () => {
+            window.open(url, '_blank', 'noopener');
+            resolve();
+          };
+          img.src = url;
+        });
+      } else if (frame.getAttribute('src') === url) {
         triggerFramePrint();
       } else {
         await new Promise<void>(resolve => {
@@ -477,14 +543,14 @@ const ReportDetailPage: React.FC = () => {
           };
           frame!.onerror = () => {
             window.open(url, '_blank', 'noopener');
-            toast('Opened the original PDF in a new tab to print', 'info');
+            toast('Opened the original file in a new tab to print', 'info');
             resolve();
           };
           frame!.src = url;
         });
       }
     } catch {
-      toast('Could not load the original PDF for printing', 'error');
+      toast('Could not load the original file for printing', 'error');
     } finally {
       setPrintingPdf(false);
     }
@@ -742,8 +808,9 @@ const ReportDetailPage: React.FC = () => {
   // What the AI can be asked about is what the report actually holds, not whether the parser found rows:
   // `is_parsed` is set once, at parse time, so a report whose results were added afterwards by the AI
   // review or by hand still reads as unparsed.
-  const canAskAI = !parsing && (testResults.length > 0 || reportText.length > 0);
-  const canPrintParsed = !parsing && testResults.length > 0;
+  const reportNotes = (report.notes ?? '').trim();
+  const canAskAI = !parsing && (testResults.length > 0 || reportText.length > 0 || reportNotes.length > 0);
+  const canPrintParsed = !parsing && (testResults.length > 0 || reportText.length > 0 || reportNotes.length > 0);
   const canPrintOriginal = Boolean(report.file);
   const reportTypeLabel = REPORT_TYPES[report.report_type] || report.report_type;
   const appliedChanges = review?.applied ?? [];
@@ -797,7 +864,7 @@ const ReportDetailPage: React.FC = () => {
           )}
           {report.file && (
             <button type="button" className="btn btn-secondary btn-sm" onClick={togglePdf} aria-pressed={showPdf}>
-              {showPdf ? 'Hide PDF' : 'Compare with PDF'}
+              {showPdf ? 'Hide original' : 'Compare with original'}
             </button>
           )}
           {report.file && (
@@ -814,9 +881,9 @@ const ReportDetailPage: React.FC = () => {
                 aria-expanded={printMenuOpen}
                 disabled={printingPdf}
                 onClick={() => setPrintMenuOpen(open => !open)}
-                title="Print the parsed report or the original uploaded PDF"
+                title="Print the parsed report or the original uploaded file"
               >
-                {printingPdf ? 'Preparing PDF…' : 'Print ▾'}
+                {printingPdf ? 'Preparing…' : 'Print ▾'}
               </button>
               {printMenuOpen && (
                 <div className="print-menu-panel card" role="menu" aria-label="Print options">
@@ -830,10 +897,10 @@ const ReportDetailPage: React.FC = () => {
                     <span className="print-menu-option-title">Parsed report</span>
                     <span className="form-hint">
                       {canPrintParsed
-                        ? 'Summary table with out-of-range values highlighted'
+                        ? 'Summary with findings, notes, and highlighted results'
                         : parsing
                           ? 'Available once parsing finishes'
-                          : 'No parsed test results in this report'}
+                          : 'No parsed results, findings, or text in this report'}
                     </span>
                   </button>
                   <button
@@ -846,7 +913,7 @@ const ReportDetailPage: React.FC = () => {
                     <span className="print-menu-option-title">Original uploaded report</span>
                     <span className="form-hint">
                       {canPrintOriginal
-                        ? 'Print the original uploaded PDF'
+                        ? 'Print the original uploaded PDF or image'
                         : 'No uploaded file attached to this report'}
                     </span>
                   </button>
@@ -1042,6 +1109,92 @@ const ReportDetailPage: React.FC = () => {
                       </div>
                     ))}
                   </div>
+                )}
+              </div>
+            )}
+
+            <div className="card">
+              <div className="row-between" style={{ flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: editingNotes || reportNotes ? 'var(--space-3)' : 0 }}>
+                <div>
+                  <h3 style={{ fontSize: 'var(--font-lg)' }}>Findings &amp; notes</h3>
+                  {!editingNotes && !reportNotes && (
+                    <p className="form-hint">
+                      Record impressions, eye prescriptions (OD/OS), ultrasound findings, or follow-up notes. Included in AI diagnoses and printouts.
+                    </p>
+                  )}
+                </div>
+                {!editingNotes && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      setNotesDraft(report.notes ?? '');
+                      setEditingNotes(true);
+                    }}
+                  >
+                    {reportNotes ? 'Edit notes' : 'Add notes'}
+                  </button>
+                )}
+              </div>
+              {editingNotes ? (
+                <form className="stack" onSubmit={saveNotes}>
+                  <textarea
+                    className="form-textarea"
+                    aria-label="Findings and notes"
+                    placeholder="e.g. Right eye (OD) -1.25 / -0.50 x 90, Left eye (OS) -1.00; or Impression: mild fatty liver, no gallstones"
+                    value={notesDraft}
+                    onChange={e => setNotesDraft(e.target.value)}
+                    autoFocus
+                  />
+                  <div className="row" style={{ gap: 'var(--space-2)', justifyContent: 'flex-end' }}>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingNotes(false)} disabled={savingNotes}>
+                      Cancel
+                    </button>
+                    <button type="submit" className="btn btn-primary btn-sm" disabled={savingNotes}>
+                      {savingNotes ? 'Saving…' : 'Save notes'}
+                    </button>
+                  </div>
+                </form>
+              ) : reportNotes ? (
+                <p style={{ whiteSpace: 'pre-wrap', color: 'var(--text-secondary)', fontSize: 'var(--font-sm)', lineHeight: 1.6 }}>
+                  {reportNotes}
+                </p>
+              ) : null}
+            </div>
+
+            {reportText && (
+              <div className="card">
+                <div className="row-between" style={{ gap: 'var(--space-2)' }}>
+                  <h3 style={{ fontSize: 'var(--font-lg)' }}>Extracted text</h3>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-expanded={showExtractedText}
+                    onClick={() => setShowExtractedText(open => !open)}
+                  >
+                    {showExtractedText ? 'Hide text' : 'Show text'}
+                  </button>
+                </div>
+                {showExtractedText && (
+                  <pre
+                    style={{
+                      marginTop: 'var(--space-3)',
+                      padding: 'var(--space-3)',
+                      background: 'var(--paper-inset)',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: 'var(--radius-md)',
+                      fontFamily: 'var(--font-family)',
+                      fontSize: 'var(--font-sm)',
+                      lineHeight: 1.6,
+                      whiteSpace: 'pre-wrap',
+                      overflowWrap: 'anywhere',
+                      color: 'var(--text-secondary)',
+                      maxHeight: 420,
+                      overflowY: 'auto',
+                    }}
+                  >
+                    {reportText}
+                  </pre>
                 )}
               </div>
             )}
@@ -1333,7 +1486,15 @@ const ReportDetailPage: React.FC = () => {
               {pdfError ? (
                 <div className="alert alert-error">{pdfError}</div>
               ) : pdfUrl ? (
-                <iframe className="report-pdf-frame" src={pdfUrl} title="Original report PDF" />
+                fileMimeType.startsWith('image/') ? (
+                  <img
+                    className="report-pdf-frame prescription-original-image"
+                    src={pdfUrl}
+                    alt="Original report"
+                  />
+                ) : (
+                  <iframe className="report-pdf-frame" src={pdfUrl} title="Original report PDF" />
+                )
               ) : (
                 <div className="skeleton report-pdf-frame" />
               )}

@@ -62,6 +62,7 @@ const ReportPrint: React.FC<Props> = ({ report, testResults, reportTypeLabel, us
   const runningLine = [patientName, bornOn].filter(Boolean).join(', ');
   const subtitle = [report.lab_name, reportTypeLabel].filter(Boolean).join(' · ');
   const reportNotes = report.notes?.trim();
+  const reportText = String((report.parsed_data as { text?: unknown } | undefined)?.text ?? '').trim();
 
   const space = (
     <tr className="trend-print-space-row">
@@ -95,72 +96,79 @@ const ReportPrint: React.FC<Props> = ({ report, testResults, reportTypeLabel, us
         </p>
       )}
 
-      <table className="trend-print-table">
-        <colgroup>
-          <col className="report-print-col-test" />
-          <col className="report-print-col-result" />
-          <col />
-          <col className="trend-print-col-flag" />
-        </colgroup>
-        <thead>
-          {space}
-          <tr className="trend-print-running">
-            <td colSpan={4}>
-              <strong>{report.title}</strong>
-              {runningLine && <span> · {runningLine}</span>}
-            </td>
-          </tr>
-          <tr>
-            <th>Test</th>
-            <th>Result</th>
-            <th>Reference range</th>
-            <th>Flag</th>
-          </tr>
-        </thead>
-        <tbody>
-          {testResults.length === 0 ? (
-            <tr>
-              <td colSpan={4} className="trend-print-empty">No test results.</td>
+      {testResults.length === 0 && reportText ? (
+        <section className="report-print-text-section">
+          <h2>Report text</h2>
+          <pre className="report-print-text">{reportText}</pre>
+        </section>
+      ) : (
+        <table className="trend-print-table">
+          <colgroup>
+            <col className="report-print-col-test" />
+            <col className="report-print-col-result" />
+            <col />
+            <col className="trend-print-col-flag" />
+          </colgroup>
+          <thead>
+            {space}
+            <tr className="trend-print-running">
+              <td colSpan={4}>
+                <strong>{report.title}</strong>
+                {runningLine && <span> · {runningLine}</span>}
+              </td>
             </tr>
-          ) : (
-            testResults.map(result => {
-              const flag = resultFlag(result);
-              const flagged = isOutOfRange(flag);
-              return (
-                <tr key={result.id} className={flagged ? 'trend-print-flagged' : undefined}>
-                  <td>
-                    {result.test_name}
-                    {result.notes?.trim() && (
-                      <span className="trend-print-cell-range">{result.notes.trim()}</span>
-                    )}
-                  </td>
-                  <td className="trend-print-value">
-                    {result.value}{result.unit ? ` ${result.unit}` : ''}
-                  </td>
-                  <td>{result.reference_range || '—'}</td>
-                  <td className="trend-print-flag">
-                    {flag ? FLAG_LABELS[flag] ?? flag : '—'}
-                  </td>
-                </tr>
-              );
-            })
-          )}
-        </tbody>
-        <tbody>
-          <tr className="trend-print-notes">
-            <td colSpan={4}>
-              <footer className="trend-print-footer">
-                {flaggedCount > 0
-                  ? `${flaggedCount} result${flaggedCount !== 1 ? 's' : ''} outside the reference range, shown in red. `
-                  : 'No result is flagged outside its reference range. '}
-                Each value is read against the reference range printed beside it; a result without a readable
-                range keeps the flag stored for it (the lab&apos;s, or the usual adult range for that test).
-              </footer>
-            </td>
-          </tr>
-        </tbody>
-        <tfoot>{space}</tfoot>
-      </table>
+            <tr>
+              <th>Test</th>
+              <th>Result</th>
+              <th>Reference range</th>
+              <th>Flag</th>
+            </tr>
+          </thead>
+          <tbody>
+            {testResults.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="trend-print-empty">No test results.</td>
+              </tr>
+            ) : (
+              testResults.map(result => {
+                const flag = resultFlag(result);
+                const flagged = isOutOfRange(flag);
+                return (
+                  <tr key={result.id} className={flagged ? 'trend-print-flagged' : undefined}>
+                    <td>
+                      {result.test_name}
+                      {result.notes?.trim() && (
+                        <span className="trend-print-cell-range">{result.notes.trim()}</span>
+                      )}
+                    </td>
+                    <td className="trend-print-value">
+                      {result.value}{result.unit ? ` ${result.unit}` : ''}
+                    </td>
+                    <td>{result.reference_range || '—'}</td>
+                    <td className="trend-print-flag">
+                      {flag ? FLAG_LABELS[flag] ?? flag : '—'}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+          <tbody>
+            <tr className="trend-print-notes">
+              <td colSpan={4}>
+                <footer className="trend-print-footer">
+                  {flaggedCount > 0
+                    ? `${flaggedCount} result${flaggedCount !== 1 ? 's' : ''} outside the reference range, shown in red. `
+                    : 'No result is flagged outside its reference range. '}
+                  Each value is read against the reference range printed beside it; a result without a readable
+                  range keeps the flag stored for it (the lab&apos;s, or the usual adult range for that test).
+                </footer>
+              </td>
+            </tr>
+          </tbody>
+          <tfoot>{space}</tfoot>
+        </table>
+      )}
     </div>,
     document.body,
   );

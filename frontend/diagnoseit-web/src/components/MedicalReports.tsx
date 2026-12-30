@@ -21,9 +21,12 @@ const REPORT_TYPES = [
   { value: 'LAB', label: 'Laboratory Report' },
   { value: 'BLOOD', label: 'Blood Test' },
   { value: 'URINE', label: 'Urine Test' },
+  { value: 'ULTRASOUND', label: 'Ultrasound / Sonography' },
   { value: 'XRAY', label: 'X-Ray' },
   { value: 'MRI', label: 'MRI Scan' },
   { value: 'CT', label: 'CT Scan' },
+  { value: 'EYE', label: 'Eye Exam / Vision' },
+  { value: 'CONSULT', label: 'Consultation / Clinical Note' },
   { value: 'OTHER', label: 'Other' },
 ];
 
@@ -61,9 +64,9 @@ const SORTERS: Record<ReportSort, (a: MedicalReport, b: MedicalReport) => number
   title_desc: (a, b) => byTitle(b, a),
 };
 
-/** Every word of the query appears in the report's name or lab name, ignoring case. */
+/** Every word of the query appears in the report's name, lab name, or notes, ignoring case. */
 function matchesReportQuery(report: MedicalReport, query: string): boolean {
-  const haystack = `${report.title} ${report.lab_name ?? ''}`.toLocaleLowerCase();
+  const haystack = `${report.title} ${report.lab_name ?? ''} ${report.notes ?? ''}`.toLocaleLowerCase();
   return query.toLocaleLowerCase().split(/\s+/).filter(Boolean).every(word => haystack.includes(word));
 }
 
@@ -530,6 +533,7 @@ const UploadModal: React.FC<UploadModalProps> = ({ onClose, onSuccess, onBulkSuc
     title: '',
     lab_name: '',
     report_type: 'LAB',
+    notes: '',
   });
   // Free text so dates can be typed or pasted; parsed to YYYY-MM-DD on blur, paste, and submit.
   const [dateText, setDateText] = useState(todayIsoDate);
@@ -668,7 +672,7 @@ const UploadModal: React.FC<UploadModalProps> = ({ onClose, onSuccess, onBulkSuc
         form.report_type,
         form.lab_name,
         reportDate,
-        undefined,
+        form.notes.trim() || undefined,
         reviewChoice,
         allowDuplicate
       );
@@ -791,7 +795,7 @@ const UploadModal: React.FC<UploadModalProps> = ({ onClose, onSuccess, onBulkSuc
             <input
               ref={fileRef}
               type="file"
-              accept=".pdf,application/pdf"
+              accept=".pdf,application/pdf,image/*,.heic,.heif"
               multiple={mode === 'bulk'}
               hidden
               onChange={handleFileChange}
@@ -805,7 +809,7 @@ const UploadModal: React.FC<UploadModalProps> = ({ onClose, onSuccess, onBulkSuc
               ) : (
                 <>
                   <div className="upload-zone-text">Drag and drop or click to select</div>
-                  <div className="upload-zone-hint">PDF up to 10MB</div>
+                  <div className="upload-zone-hint">PDF or image (JPG, PNG, WebP, HEIC)</div>
                 </>
               )
             ) : files.length > 0 ? (
@@ -904,13 +908,25 @@ const UploadModal: React.FC<UploadModalProps> = ({ onClose, onSuccess, onBulkSuc
               </div>
 
               <div className="form-group">
-                <label className="form-label" htmlFor="upload-lab">Lab name</label>
+                <label className="form-label" htmlFor="upload-lab">Lab / clinic name</label>
                 <input
                   id="upload-lab"
                   className="form-input"
-                  placeholder="e.g. LabCorp, Quest Diagnostics"
+                  placeholder="e.g. LabCorp, City Imaging, Eye Clinic"
                   value={form.lab_name}
                   onChange={e => setForm({ ...form, lab_name: e.target.value })}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" htmlFor="upload-notes">Findings / notes (optional)</label>
+                <textarea
+                  id="upload-notes"
+                  className="form-textarea"
+                  style={{ minHeight: 72 }}
+                  placeholder="e.g. Impression, eye prescription (OD/OS), or summary for non-lab reports"
+                  value={form.notes}
+                  onChange={e => setForm({ ...form, notes: e.target.value })}
                 />
               </div>
             </>

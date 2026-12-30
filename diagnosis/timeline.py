@@ -76,11 +76,32 @@ def build_timeline(user, period: str = DEFAULT_PERIOD, today: date | None = None
     if since is not None:
         reports = reports.filter(report_date__gte=since)
     for report in reports:
+        if report.report_date is None:
+            continue
         results = sorted(report.test_results.all(), key=lambda result: result.id)
-        if not results or report.report_date is None:
+        notes = (report.notes or '').strip()
+        raw_text = (
+            str(report.parsed_data.get('text') or '').strip()
+            if isinstance(report.parsed_data, dict)
+            else ''
+        )
+        if not results and not notes and not raw_text:
             continue
         source = f" from {clean(report.lab_name)}" if (report.lab_name or '').strip() else ''
-        lines = [f"  Lab results{source}:"] + [f"    - {_result_line(result, clean)}" for result in results]
+        if results:
+            lines = [f"  Lab results{source}:"] + [f"    - {_result_line(result, clean)}" for result in results]
+            if notes:
+                lines.append(f"    Notes: {clean(notes)}")
+        else:
+            kind = report.get_report_type_display() if report.report_type else 'Medical report'
+            lines = [f"  {kind}{source}:"]
+            if notes:
+                lines.append(f"    Findings / notes: {clean(notes)}")
+            elif raw_text:
+                excerpt = clean(raw_text)
+                if len(excerpt) > 1500:
+                    excerpt = excerpt[:1500].rstrip() + '…'
+                lines.append(f"    Report text: {excerpt}")
         events[report.report_date].append('\n'.join(lines))
         counts['reports'] += 1
         counts['results'] += len(results)

@@ -824,6 +824,16 @@ class ApiService {
     });
   }
 
+  async updateMedicalReport(
+    id: number,
+    data: Partial<Pick<MedicalReport, 'title' | 'report_type' | 'lab_name' | 'report_date' | 'notes'>>
+  ): Promise<MedicalReport> {
+    return this.request<MedicalReport>(`/medical-reports/reports/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  }
+
   async deleteMedicalReport(id: number): Promise<void> {
     return this.request(`/medical-reports/reports/${id}/`, { method: 'DELETE' });
   }

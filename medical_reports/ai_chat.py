@@ -51,6 +51,8 @@ def report_context(report: MedicalReport) -> str:
         lines.append(f"Date: {report.report_date.isoformat()}")
     if report.lab_name:
         lines.append(f"Laboratory: {redactor.line(report.lab_name)}")
+    if (report.notes or '').strip():
+        lines.append(f"Findings / notes: {redactor.line(report.notes.strip())}")
 
     results = list(report.test_results.all().order_by('test_name'))
     if results:
