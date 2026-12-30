@@ -1225,6 +1225,34 @@ tr:hover td { background: var(--paper-muted); }
 .print-menu-panel label { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-2); font-size: var(--font-sm); cursor: pointer; }
 .print-menu-panel label .form-hint { grid-column: 2; margin: 0; }
 .print-menu-panel .btn { align-self: flex-end; }
+.print-menu-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--paper-elevated);
+  color: var(--text-primary);
+  text-align: left;
+  font-family: var(--font-family);
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+.print-menu-option:hover:not(:disabled) {
+  background: var(--paper-muted);
+  border-color: var(--border-color-hover);
+}
+.print-menu-option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.print-menu-option-title {
+  font-size: var(--font-sm);
+  font-weight: 500;
+}
 
 /* Health Trends print (HealthTrendsPrint.tsx): hidden on screen; in print it replaces the whole app. */
 .trend-print { display: none; }
@@ -1343,6 +1371,9 @@ tr:hover td { background: var(--paper-muted); }
   .trend-print-col-date { width: 24%; }
   .trend-print-col-result { width: 30%; }
   .trend-print-col-flag { width: 14%; }
+  .report-print-col-test { width: 34%; }
+  .report-print-col-result { width: 26%; }
+  .report-print-notes { margin: 0 0 4mm; font-size: 9.5pt; color: #4A5068; }
   .trend-print .trend-print-notes td { padding: 0; border: 0; }
   .trend-print-table td.trend-print-empty { color: #A8ADBC; }
   .trend-print-value { font-family: var(--font-mono); }

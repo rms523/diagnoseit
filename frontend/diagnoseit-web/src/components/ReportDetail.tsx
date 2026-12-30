@@ -15,9 +15,11 @@ import type {
   TestResult,
 } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
+import { useAuth } from '../contexts/AuthContext';
 import { apiErrorMessage } from '../utils/apiErrors';
 import { copyText, downloadText } from '../utils/clipboard';
 import AIChatPanel from './AIChatPanel';
+import ReportPrint from './ReportPrint';
 import {
   isReportParsing,
   statusBadgeClass,
@@ -76,6 +78,7 @@ const ReportDetailPage: React.FC = () => {
   const resultId = Number(searchParams.get('result'));
   const navigate = useNavigate();
   const { toast, confirm } = useToast();
+  const { user } = useAuth();
 
   const [report, setReport] = useState<MedicalReport | null>(null);
   const [testResults, setTestResults] = useState<TestResult[]>([]);
@@ -97,6 +100,11 @@ const ReportDetailPage: React.FC = () => {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState('');
   const openedTrendResultRef = useRef('');
+
+  const [printMenuOpen, setPrintMenuOpen] = useState(false);
+  const [printingPdf, setPrintingPdf] = useState(false);
+  const printMenuRef = useRef<HTMLDivElement>(null);
+  const printFrameRef = useRef<HTMLIFrameElement | null>(null);
 
   const [reviewAvailable, setReviewAvailable] = useState(false);
   const [ocrAvailable, setOcrAvailable] = useState(false);
@@ -158,6 +166,26 @@ const ReportDetailPage: React.FC = () => {
   useEffect(() => () => {
     if (pdfUrl) URL.revokeObjectURL(pdfUrl);
   }, [pdfUrl]);
+
+  useEffect(() => () => {
+    printFrameRef.current?.remove();
+    printFrameRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!printMenuOpen) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !printMenuRef.current?.contains(e.target as Node)) {
+        setPrintMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [printMenuOpen]);
 
   const reportStatus = report?.status;
   const reviewRunning = report?.ai_review?.status === 'pending';
@@ -366,6 +394,15 @@ const ReportDetailPage: React.FC = () => {
     setShowPdf(false);
   };
 
+  const ensurePdfUrl = useCallback(async (): Promise<string> => {
+    if (pdfUrl) return pdfUrl;
+    if (!report) throw new Error('Report not loaded');
+    const blob = await apiService.getMedicalReportFile(report.id);
+    const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+    setPdfUrl(url);
+    return url;
+  }, [pdfUrl, report]);
+
   const togglePdf = useCallback(async () => {
     if (showPdf) {
       setShowPdf(false);
@@ -376,12 +413,82 @@ const ReportDetailPage: React.FC = () => {
     if (pdfUrl || !report) return;
     setPdfError('');
     try {
-      const blob = await apiService.getMedicalReportFile(report.id);
-      setPdfUrl(URL.createObjectURL(new Blob([blob], { type: 'application/pdf' })));
+      await ensurePdfUrl();
     } catch {
       setPdfError('Could not load the original PDF.');
     }
-  }, [showPdf, pdfUrl, report]);
+  }, [showPdf, pdfUrl, report, ensurePdfUrl]);
+
+  const printParsedReport = () => {
+    setPrintMenuOpen(false);
+    // After the menu has closed so the print dialog reflects the clean page.
+    window.setTimeout(() => window.print(), 0);
+  };
+
+  const printOriginalReport = async () => {
+    if (!report?.file) return;
+    setPrintMenuOpen(false);
+    setPrintingPdf(true);
+    try {
+      const url = await ensurePdfUrl();
+      let frame = printFrameRef.current;
+      if (!frame) {
+        frame = document.createElement('iframe');
+        frame.title = 'Original report PDF';
+        // Off-screen rather than display: none, so Firefox and Safari still load the PDF viewer.
+        frame.style.position = 'fixed';
+        frame.style.right = '0';
+        frame.style.bottom = '0';
+        frame.style.width = '1px';
+        frame.style.height = '1px';
+        frame.style.opacity = '0';
+        frame.style.border = '0';
+        frame.style.pointerEvents = 'none';
+        document.body.appendChild(frame);
+        printFrameRef.current = frame;
+      }
+
+      const triggerFramePrint = () => {
+        try {
+          const frameWindow = frame?.contentWindow;
+          if (!frameWindow) throw new Error('No frame window');
+          frameWindow.focus();
+          frameWindow.print();
+        } catch {
+          const opened = window.open(url, '_blank', 'noopener');
+          if (opened) {
+            toast('Opened the original PDF in a new tab to print', 'info');
+          } else {
+            toast('Could not open the print dialog — use Download file instead', 'error');
+          }
+        }
+      };
+
+      if (frame.getAttribute('src') === url) {
+        triggerFramePrint();
+      } else {
+        await new Promise<void>(resolve => {
+          frame!.onload = () => {
+            // Brief delay so built-in PDF viewers finish initializing before printing.
+            window.setTimeout(() => {
+              triggerFramePrint();
+              resolve();
+            }, 100);
+          };
+          frame!.onerror = () => {
+            window.open(url, '_blank', 'noopener');
+            toast('Opened the original PDF in a new tab to print', 'info');
+            resolve();
+          };
+          frame!.src = url;
+        });
+      }
+    } catch {
+      toast('Could not load the original PDF for printing', 'error');
+    } finally {
+      setPrintingPdf(false);
+    }
+  };
 
   useEffect(() => {
     if (!report || !Number.isInteger(resultId) || resultId <= 0 || !testResults.some(result => result.id === resultId)) return;
@@ -636,6 +743,9 @@ const ReportDetailPage: React.FC = () => {
   // `is_parsed` is set once, at parse time, so a report whose results were added afterwards by the AI
   // review or by hand still reads as unparsed.
   const canAskAI = !parsing && (testResults.length > 0 || reportText.length > 0);
+  const canPrintParsed = !parsing && testResults.length > 0;
+  const canPrintOriginal = Boolean(report.file);
+  const reportTypeLabel = REPORT_TYPES[report.report_type] || report.report_type;
   const appliedChanges = review?.applied ?? [];
 
   return (
@@ -694,6 +804,55 @@ const ReportDetailPage: React.FC = () => {
             <a href={report.file} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
               Download file
             </a>
+          )}
+          {(canPrintParsed || canPrintOriginal) && (
+            <div className="print-menu" ref={printMenuRef}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                aria-haspopup="menu"
+                aria-expanded={printMenuOpen}
+                disabled={printingPdf}
+                onClick={() => setPrintMenuOpen(open => !open)}
+                title="Print the parsed report or the original uploaded PDF"
+              >
+                {printingPdf ? 'Preparing PDF…' : 'Print ▾'}
+              </button>
+              {printMenuOpen && (
+                <div className="print-menu-panel card" role="menu" aria-label="Print options">
+                  <button
+                    type="button"
+                    className="print-menu-option"
+                    role="menuitem"
+                    disabled={!canPrintParsed}
+                    onClick={printParsedReport}
+                  >
+                    <span className="print-menu-option-title">Parsed report</span>
+                    <span className="form-hint">
+                      {canPrintParsed
+                        ? 'Summary table with out-of-range values highlighted'
+                        : parsing
+                          ? 'Available once parsing finishes'
+                          : 'No parsed test results in this report'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="print-menu-option"
+                    role="menuitem"
+                    disabled={!canPrintOriginal || printingPdf}
+                    onClick={printOriginalReport}
+                  >
+                    <span className="print-menu-option-title">Original uploaded report</span>
+                    <span className="form-hint">
+                      {canPrintOriginal
+                        ? 'Print the original uploaded PDF'
+                        : 'No uploaded file attached to this report'}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
           {testResults.length > 0 && (
             <button className="btn btn-secondary btn-sm" onClick={exportCSV}>Export CSV</button>
@@ -1193,6 +1352,13 @@ const ReportDetailPage: React.FC = () => {
           )}
         </div>
       )}
+
+      <ReportPrint
+        report={report}
+        testResults={testResults}
+        reportTypeLabel={reportTypeLabel}
+        user={user}
+      />
     </div>
   );
 };
